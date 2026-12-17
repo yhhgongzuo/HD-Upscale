@@ -21,3 +21,6 @@ assets/platforms/**/*.dmg
 assets/platforms/**/*.tar.xz
 assets/platforms/**/*.tar.gz
 assets/platforms/**/*.whl
+
+# 豆包 legacy-doubao 的 Windows x64 离线引擎（约 435MB，仅通过 Release 分发）
+assets/legacy-doubao/assets/

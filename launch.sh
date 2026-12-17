@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+if [ -x /system/bin/getprop ] && [ ! -e /lib/ld-linux-aarch64.so.1 ] && [ ! -e /lib64/ld-linux-x86-64.so.2 ]; then
+  echo 'Android native runtime unsupported. Use an authorized Windows, macOS or glibc Linux agent host.' >&2
+  exit 1
+fi
 case "$(uname -s)" in Darwin) sys=macos ;; Linux) sys=linux ;; *) echo 'Unsupported execution system.' >&2; exit 1 ;; esac
 case "$(uname -m)" in x86_64|amd64) arch=x86_64 ;; arm64|aarch64) arch=aarch64 ;; *) echo 'Unsupported CPU.' >&2; exit 1 ;; esac
 key="$sys-$arch"

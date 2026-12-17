@@ -6,6 +6,8 @@
 
 **⬇️ 一键下载安装包：[hd-upscale.zip](https://github.com/yhhgongzuo/HD-Upscale/releases/latest/download/hd-upscale.zip)**
 
+> **当前版本：V2.1.0（单入口分享包）**。旧版独立的豆包入口已合并为唯一技能 `ahui-hd-upscale`，安装器自动识别宿主与平台、完成升级/去重/修复，老用户用原来的安装提示词直接覆盖安装即可，仓库地址和下载链接都不变。
+
 ## 🎯 这个 Skill 能帮你解决什么
 
 - 把模糊图、小图重新高清重绘，再放大、增强画质
@@ -76,27 +78,31 @@
 ```
 .
 ├── SKILL.md                    # Skill 主定义、触发词与处理流程、质量底线
+├── INSTALL.md                  # 给安装 Agent 的标准化安装/升级流程
 ├── agents/
 │   └── openai.yaml             # 显示名、默认触发指令、隐式调用策略
-├── references/                 # 安装适配、生图模型适配、重绘提示词
+├── references/                 # 安装适配、生图模型适配、豆包参数、重绘提示词
 │   ├── install.md
 │   ├── providers.md
+│   ├── doubao.md
 │   └── upscale-prompt.txt
-├── scripts/                    # 离线资源校验、引擎准备与处理流水线
-│   ├── bootstrap.py
-│   └── pipeline.py
+├── scripts/                    # 资源引导、安装器、任务管理与处理流水线
+│   ├── bootstrap.py            # 按当前平台解压并校验离线资源
+│   ├── install.py              # 单入口安装/升级/去重/修复
+│   ├── jobs.py                 # 回件锁定、目检审核、交付任务管理
+│   └── pipeline.py             # 固定 ART 后处理流水线
 ├── assets/
 │   ├── resources.json          # 各平台离线资源的官方地址、SHA-256 与体积
 │   ├── preview/template.html   # 午夜蓝对比页模板（滑动、缩放、全屏）
 │   ├── platforms/              # macOS/Linux 离线引擎（二进制仅在 Release zip 中）
-│   └── legacy-doubao/           # 豆包专用流程与 Windows x64 离线资源（同上）
+│   └── legacy-doubao/           # 豆包沿用流程与 Windows x64 离线资源（同上）
 ├── launch.cmd / launch.sh      # Windows / macOS、Linux 启动入口
 ├── MANIFEST.sha256.json        # 安装包完整性清单
 ├── 安装说明.txt / 验证说明.md / 第三方资源说明.md
 └── hd-upscale.zip              # 完整一键安装包（仅在 Release 中提供，不进 git）
 ```
 
-> 说明：完整安装包含全平台离线引擎，体积约 810 MB，其中 3 个文件超过 GitHub 单文件 100 MB 的推送限制，因此**二进制资源和 zip 不纳入 git**，只通过 Release 分发。直接克隆本仓库得到的是源码，无法运行离线后处理；日常使用请下载 Release 里的 `hd-upscale.zip`。
+> 说明：完整安装包含全平台离线引擎，zip 体积约 810 MB（解压后约 1 GB），其中 4 个文件达到或超过 GitHub 单文件 100 MB 的推送限制，因此**二进制资源和 zip 不纳入 git**，只通过 Release 分发。直接克隆本仓库得到的是源码，无法运行离线后处理；日常使用请下载 Release 里的 `hd-upscale.zip`。
 
 ## 📌 说明
 

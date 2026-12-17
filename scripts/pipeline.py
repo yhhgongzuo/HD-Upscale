@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -164,7 +165,7 @@ def image_payload(image):
     return {'src': 'data:image/png;base64,' + base64.b64encode(data).decode('ascii'), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
-def preview(context, before, after, output):
+def preview(context, before, after, output, folder=None):
     before, after, output = Path(before).resolve(), Path(after).resolve(), Path(output).resolve()
     if output.exists() or output.suffix.lower() != '.html':
         raise ValueError('对比页必须是不存在的新 HTML 文件。')
@@ -183,7 +184,7 @@ def preview(context, before, after, output):
         before_data = image_payload(im.resize(target, Image.Resampling.LANCZOS))
     content = after.read_bytes()
     data = {'before': before_data, 'after': {'src': 'data:image/png;base64,'+base64.b64encode(content).decode('ascii'), 'sha256': hashlib.sha256(content).hexdigest()}, 'beforeOriginalSize': original_size}
-    folder = {'folderPath': str(after.parent), 'afterName': after.name}
+    folder = {'folderPath': str(folder or after.parent), 'afterName': after.name}
     template = (context['root'] / 'assets/preview/template.html').read_text(encoding='utf-8')
     page = template.replace('__IMAGE_DATA__', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')).replace('__FOLDER_DATA__', json.dumps(folder, ensure_ascii=False).replace('<', '\\u003c'))
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -193,6 +194,7 @@ def preview(context, before, after, output):
 
 
 def doctor(context, capabilities):
+    import jobs
     with tempfile.TemporaryDirectory(prefix='ahui-doctor-', dir=context['state']) as td:
         work = Path(td)
         source = work / 'test.png'
@@ -212,7 +214,17 @@ def doctor(context, capabilities):
             pass
         else:
             raise RuntimeError('禁止覆盖自检失败。')
-        preview(context, source, output, work / 'comparison.html')
+        pair = work / 'stage' / 'pair'
+        pair.mkdir(parents=True)
+        png, page = pair / '高清测试.png', pair / '对比测试.html'
+        shutil.copyfile(output, png)
+        target = work / '交付测试'
+        preview(context, source, png, page, folder=target)
+        png_hash, page_hash = sha(output), sha(page)
+        jobs.publish_pair(png, page, target, png_hash, page_hash)
+        if sha(target / png.name) != png_hash or sha(target / page.name) != page_hash:
+            raise RuntimeError('交付文件自检失败。')
+        jobs.check_page(target / page.name, source, png_hash, (258, 174), target, png.name)
     provider = None
     ready = False
     if capabilities:
@@ -220,7 +232,7 @@ def doctor(context, capabilities):
         ready = (provider.get('image_edit') is True and provider.get('result_access') is True and all(isinstance(provider.get(k), str) and provider[k].strip() for k in ('host', 'provider', 'evidence')))
         if not ready:
             raise ValueError('生图能力记录不完整或未核实；不能启用技能。')
-    return {'ok': True, 'ready': ready, 'installation_status': 'local_checks_passed_registration_required' if ready else 'needs_image_provider_verification', 'platform': context['key'], 'engine': str(context['engine']), 'offline_processing_test': 'passed', 'alpha_test': 'passed', 'no_overwrite_test': 'passed', 'preview_build_test': 'passed', 'image_generation_tested': False, 'provider_verified_by_agent': bool(provider), 'tested_size': result['output_size']}
+    return {'ok': True, 'ready': ready, 'installation_status': 'local_checks_passed_registration_required' if ready else 'needs_image_provider_verification', 'platform': context['key'], 'engine': str(context['engine']), 'offline_processing_test': 'passed', 'alpha_test': 'passed', 'no_overwrite_test': 'passed', 'preview_build_test': 'passed', 'delivery_test': 'passed', 'image_generation_tested': False, 'provider_verified_by_agent': bool(provider), 'tested_size': result['output_size']}
 
 
 def main(context):
@@ -228,6 +240,10 @@ def main(context):
     subs = parser.add_subparsers(dest='command', required=True)
     doc = subs.add_parser('doctor')
     doc.add_argument('--capabilities', type=Path)
+    setup = subs.add_parser('install')
+    setup.add_argument('--host')
+    setup.add_argument('--skills-dir', type=Path)
+    setup.add_argument('--capabilities', type=Path)
     size = subs.add_parser('size', help='保留豆包原版尺寸计算规则')
     size.add_argument('--image', type=Path, required=True)
     size.add_argument('--model', default='seedream_5.0_pro')
@@ -236,16 +252,27 @@ def main(context):
     plan.add_argument('--width', type=int, required=True)
     plan.add_argument('--height', type=int, required=True)
     plan.add_argument('--mode', choices=('universal', 'doubao'), default='universal')
-    proc = subs.add_parser('run')
-    proc.add_argument('--input', type=Path, required=True)
-    proc.add_argument('--output', type=Path, required=True)
-    proc.add_argument('--mode', choices=('universal', 'doubao'), default='universal')
-    prev = subs.add_parser('preview')
-    prev.add_argument('--before', type=Path, required=True)
-    prev.add_argument('--after', type=Path, required=True)
-    prev.add_argument('--output', type=Path, required=True)
+    begin = subs.add_parser('begin')
+    begin.add_argument('--original', type=Path, required=True)
+    begin.add_argument('--work', type=Path, required=True)
+    begin.add_argument('--mode', choices=('universal', 'doubao'), required=True)
+    process = subs.add_parser('process')
+    process.add_argument('--job', type=Path, required=True)
+    source = process.add_mutually_exclusive_group(required=True)
+    source.add_argument('--asset', type=Path)
+    source.add_argument('--response', type=Path)
+    source.add_argument('--tool-file', type=Path)
+    process.add_argument('--event-id')
+    process.add_argument('--field')
+    deliver = subs.add_parser('deliver')
+    deliver.add_argument('--job', type=Path, required=True)
+    deliver.add_argument('--reviewed', required=True)
+    deliver.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    if args.command == 'doctor':
+    if args.command == 'install':
+        from install import install
+        result = install(context, args)
+    elif args.command == 'doctor':
         result = doctor(context, args.capabilities)
     elif args.command == 'size':
         path = context['root'] / 'assets/legacy-doubao/scripts/post_process.py'
@@ -255,9 +282,8 @@ def main(context):
         result = legacy.calc_size(args.image, args.model, args.tier)
     elif args.command == 'plan':
         result = {'ok': True, 'input_size': [args.width, args.height], 'output_size': dimensions(args.width, args.height, args.mode), 'mode': args.mode, 'file_size_checked_after_resize': True}
-    elif args.command == 'run':
-        result = run(context, args.input, args.output, args.mode)
     else:
-        result = preview(context, args.before, args.after, args.output)
+        import jobs
+        result = jobs.execute(context, args)
     print(json.dumps(result, ensure_ascii=False))
     return 0
